@@ -171,6 +171,7 @@
       align-items: center;
       transition: transform 0.08s ease, filter 0.15s ease;
       filter: drop-shadow(0 0 18px var(--accent-glow));
+      touch-action: manipulation;
     }
 
     #tism-btn img {
@@ -209,8 +210,10 @@
       filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.75));
     }
 
-    #tism-btn:active {
+    #tism-btn:active,
+    #tism-btn.holding {
       transform: scale(0.92);
+      filter: drop-shadow(0 0 34px rgba(56, 189, 248, 0.95));
     }
 
     .floating-text {
@@ -279,9 +282,10 @@
       margin-top: 16px;
       width: 100%;
       display: flex;
+      flex-wrap: wrap;
       justify-content: center;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
 
     .link-btn {
@@ -291,7 +295,7 @@
       font-size: 0.8rem;
       text-decoration: underline;
       cursor: pointer;
-      opacity: 0.8;
+      opacity: 0.85;
     }
 
     .link-btn:hover {
@@ -304,6 +308,7 @@
       font-size: 0.85rem;
     }
 
+    /* Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -325,8 +330,10 @@
       border-radius: 16px;
       padding: 24px;
       width: 100%;
-      max-width: 340px;
+      max-width: 360px;
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+      max-height: 90vh;
+      overflow-y: auto;
     }
 
     .modal h2 {
@@ -359,7 +366,7 @@
       border: 1px solid #2563eb;
       background: #081226;
       color: var(--text);
-      font-size: 1rem;
+      font-size: 0.95rem;
       outline: none;
       user-select: text;
     }
@@ -409,6 +416,63 @@
     .btn-confirm:hover {
       background: #0369a1;
     }
+
+    /* Admin Accounts List */
+    .admin-list {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid #1e3a8a;
+    }
+
+    .admin-list-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .admin-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #081226;
+      border: 1px solid #1e3a8a;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      font-size: 0.85rem;
+    }
+
+    .admin-item-name {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .admin-tag {
+      font-size: 0.7rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-left: 6px;
+    }
+
+    .btn-remove-admin {
+      background: transparent;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      color: var(--danger);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .btn-remove-admin:hover {
+      background: rgba(248, 113, 113, 0.15);
+    }
   </style>
 </head>
 <body>
@@ -428,8 +492,8 @@
     </div>
 
     <div class="clicker-zone" id="clicker-zone">
-      <button id="tism-btn" aria-label="Add 1 Tism">
-        <img id="btn-img" src="miiotism.png" alt="Click to add 1 Tism" />
+      <button id="tism-btn" aria-label="Add 1 Tism (Hold to add continuously)">
+        <img id="btn-img" src="miiotism.png" alt="Click or hold to add Tism" />
         <div id="fallback-ui" class="fallback-circle" style="display: none;">
           HA
           <span>Click "Set Button Image" below to load your photo</span>
@@ -449,26 +513,28 @@
     <div class="footer-links">
       <input type="file" id="image-file-input" accept="image/*" style="display: none;" />
       <button type="button" class="link-btn" id="upload-trigger">Set Button Image</button>
-      <span class="separator" id="pw-sep" style="display: none;">&bull;</span>
+      <span class="separator" id="editor-sep-1" style="display: none;">&bull;</span>
+      <button type="button" class="link-btn" id="manage-admins-trigger" style="display: none;">Manage Admins</button>
+      <span class="separator" id="editor-sep-2" style="display: none;">&bull;</span>
       <button type="button" class="link-btn" id="change-pw-trigger" style="display: none;">Change Password</button>
     </div>
   </div>
 
-  <!-- Login / Action Modal -->
+  <!-- Login / Action / Admin Modal -->
   <div class="modal-backdrop" id="modal-backdrop">
     <div class="modal">
       <h2 id="modal-title">Editor Login</h2>
       <p id="modal-desc">Log in to save official counter updates.</p>
       <form id="modal-form">
         <div class="field-group" id="username-group" style="display: none;">
-          <label for="username-input">Username</label>
+          <label for="username-input" id="username-label">Username</label>
           <input type="text" id="username-input" placeholder="Username..." autocomplete="off" />
         </div>
         <div class="field-group" id="amount-group" style="display: none;">
           <label for="deduct-amount">Points to Deduct</label>
           <input type="number" id="deduct-amount" min="1" step="1" placeholder="e.g. 5" />
         </div>
-        <div class="field-group">
+        <div class="field-group" id="password-group">
           <label for="password-input" id="password-label">Password</label>
           <input type="password" id="password-input" placeholder="Password..." autocomplete="off" />
         </div>
@@ -483,9 +549,15 @@
         <div class="status-msg status-error" id="error-msg"></div>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="cancel-btn">Cancel</button>
-          <button type="submit" class="btn-confirm">Confirm</button>
+          <button type="submit" class="btn-confirm" id="confirm-btn">Confirm</button>
         </div>
       </form>
+
+      <!-- Admin Accounts Directory (shown inside Manage Admins modal) -->
+      <div class="admin-list" id="admin-list-section" style="display: none;">
+        <div class="admin-list-title">Active Admin Accounts</div>
+        <div id="admin-list-container"></div>
+      </div>
     </div>
   </div>
 
@@ -493,13 +565,16 @@
     const FIREBASE_DB_URL = "https://tism-counter-default-rtdb.asia-southeast1.firebasedatabase.app";
     const STATE_ENDPOINT = `${FIREBASE_DB_URL}/tismState.json`;
 
-    const VALID_USERNAME = "erka";
-    const DEFAULT_PASSWORD = "verygood";
-    const IMAGE_STORAGE_KEY = "tismCounterCustomImage";
-    const SESSION_AUTH_KEY = "tismCounterIsLoggedIn";
+    const PRIMARY_ADMIN = "erka";
+    const DEFAULT_ADMINS = {
+      erka: "verygood"
+    };
 
-    let currentPassword = DEFAULT_PASSWORD;
-    let isLoggedIn = sessionStorage.getItem(SESSION_AUTH_KEY) === "true";
+    const IMAGE_STORAGE_KEY = "tismCounterCustomImage";
+    const SESSION_USER_KEY = "tismCounterLoggedInUser";
+
+    let admins = { ...DEFAULT_ADMINS };
+    let loggedInUser = sessionStorage.getItem(SESSION_USER_KEY) || null;
 
     // Official synced values from Firebase
     let validCount = 0;
@@ -511,6 +586,12 @@
 
     let pendingAction = null;
     let isImageLoaded = false;
+
+    // Hold-to-add state
+    let holdDelayTimer = null;
+    let holdRepeatTimer = null;
+    let isHolding = false;
+    let lastPointerCoords = { x: null, y: null };
 
     const modeBadge = document.getElementById("mode-badge");
     const authBtn = document.getElementById("auth-btn");
@@ -529,13 +610,16 @@
 
     const fileInput = document.getElementById("image-file-input");
     const uploadTrigger = document.getElementById("upload-trigger");
-    const pwSep = document.getElementById("pw-sep");
+    const editorSep1 = document.getElementById("editor-sep-1");
+    const manageAdminsTrigger = document.getElementById("manage-admins-trigger");
+    const editorSep2 = document.getElementById("editor-sep-2");
     const changePwTrigger = document.getElementById("change-pw-trigger");
 
     const modalBackdrop = document.getElementById("modal-backdrop");
     const modalTitle = document.getElementById("modal-title");
     const modalDesc = document.getElementById("modal-desc");
     const usernameGroup = document.getElementById("username-group");
+    const usernameLabel = document.getElementById("username-label");
     const usernameInput = document.getElementById("username-input");
     const amountGroup = document.getElementById("amount-group");
     const deductAmountInput = document.getElementById("deduct-amount");
@@ -548,6 +632,13 @@
     const confirmPasswordInput = document.getElementById("confirm-password-input");
     const errorMsg = document.getElementById("error-msg");
     const cancelBtn = document.getElementById("cancel-btn");
+    const confirmBtn = document.getElementById("confirm-btn");
+    const adminListSection = document.getElementById("admin-list-section");
+    const adminListContainer = document.getElementById("admin-list-container");
+
+    function isAuthenticated() {
+      return Boolean(loggedInUser && admins[loggedInUser]);
+    }
 
     // Confetti Rain Canvas Setup
     const canvas = document.getElementById("confetti-canvas");
@@ -673,13 +764,15 @@
     }
 
     function updateAuthUI() {
-      if (isLoggedIn) {
-        modeBadge.textContent = "Verified Editor (erka)";
+      if (isAuthenticated()) {
+        modeBadge.textContent = `Verified Editor (${loggedInUser})`;
         modeBadge.className = "mode-badge mode-auth";
         authBtn.textContent = "Logout";
         authControls.style.display = "flex";
         guestControls.style.display = "none";
-        pwSep.style.display = "inline";
+        editorSep1.style.display = "inline";
+        manageAdminsTrigger.style.display = "inline";
+        editorSep2.style.display = "inline";
         changePwTrigger.style.display = "inline";
       } else {
         modeBadge.textContent = "Sandbox Mode";
@@ -687,7 +780,9 @@
         authBtn.textContent = "Login";
         authControls.style.display = "none";
         guestControls.style.display = "flex";
-        pwSep.style.display = "none";
+        editorSep1.style.display = "none";
+        manageAdminsTrigger.style.display = "none";
+        editorSep2.style.display = "none";
         changePwTrigger.style.display = "none";
       }
     }
@@ -698,38 +793,49 @@
       asOfEl.textContent = displayLastClick ? `As of ${displayLastClick}` : "As of: Never";
       deductBtn.disabled = validCount <= 0;
 
-      const hasUnsavedGuestClicks = !isLoggedIn && displayCount !== validCount;
+      const hasUnsavedGuestClicks = !isAuthenticated() && displayCount !== validCount;
       revertBtn.disabled = !hasUnsavedGuestClicks;
       sandboxHintEl.textContent = hasUnsavedGuestClicks
         ? `Preview only — last valid count is ${validCount.toLocaleString()}`
         : "";
     }
 
-    // Load official state from Firebase
+    // Load official state & admin accounts from Firebase
     async function loadSharedState() {
+      if (isHolding) return; // Pause background overwrite while holding button
       try {
         const res = await fetch(STATE_ENDPOINT);
         const data = await res.json();
         if (data) {
           validCount = typeof data.count === "number" ? data.count : 0;
           validLastClick = data.lastClick || null;
-          currentPassword = data.password || DEFAULT_PASSWORD;
+
+          if (data.admins && typeof data.admins === "object") {
+            admins = { ...DEFAULT_ADMINS, ...data.admins };
+          } else {
+            admins = { ...DEFAULT_ADMINS };
+          }
         }
       } catch (err) {
         console.error("Failed to load shared count:", err);
       }
 
-      // Sync display to valid state if logged in or if guest hasn't clicked locally
-      if (isLoggedIn || displayCount === 0 || revertBtn.disabled) {
+      // If current user was removed from admins, log out gracefully
+      if (loggedInUser && !admins[loggedInUser]) {
+        loggedInUser = null;
+        sessionStorage.removeItem(SESSION_USER_KEY);
+      }
+
+      if (isAuthenticated() || displayCount === 0 || revertBtn.disabled) {
         displayCount = validCount;
         displayLastClick = validLastClick;
       }
       renderUI();
     }
 
-    // Save official state to Firebase (only allowed when logged in)
+    // Save official state & admin accounts to Firebase
     async function saveSharedState() {
-      if (!isLoggedIn) return;
+      if (!isAuthenticated()) return;
       validCount = displayCount;
       validLastClick = displayLastClick;
       renderUI();
@@ -741,7 +847,7 @@
           body: JSON.stringify({
             count: validCount,
             lastClick: validLastClick,
-            password: currentPassword
+            admins
           })
         });
       } catch (err) {
@@ -759,13 +865,17 @@
       setTimeout(() => el.remove(), 750);
     }
 
-    tismBtn.addEventListener("click", (e) => {
+    function incrementCounter(customX = null, customY = null, deferNetworkSave = false) {
       displayCount += 1;
       displayLastClick = formatTimestamp(new Date());
 
-      const rect = clickerZone.getBoundingClientRect();
-      const x = e.clientX - rect.left + (Math.random() * 20 - 10);
-      const y = e.clientY - rect.top - 10;
+      const x = customX !== null
+        ? customX
+        : (clickerZone.offsetWidth / 2) + (Math.random() * 70 - 35);
+      const y = customY !== null
+        ? customY
+        : (clickerZone.offsetHeight / 2) + (Math.random() * 40 - 30);
+
       spawnFloatingText(x, y, "HA");
 
       if (displayCount > 0 && displayCount % 10 === 0) {
@@ -774,10 +884,80 @@
         setTimeout(() => scoreEl.classList.remove("milestone-pop"), 300);
       }
 
-      if (isLoggedIn) {
+      if (isAuthenticated() && !deferNetworkSave) {
         saveSharedState();
       } else {
+        if (isAuthenticated()) {
+          validCount = displayCount;
+          validLastClick = displayLastClick;
+        }
         renderUI();
+      }
+    }
+
+    // Hold-to-Add Pointer & Keyboard Controls
+    function startHold(clientX, clientY) {
+      if (isHolding) return;
+      isHolding = true;
+      tismBtn.classList.add("holding");
+
+      const rect = clickerZone.getBoundingClientRect();
+      const x = clientX !== null ? clientX - rect.left + (Math.random() * 20 - 10) : null;
+      const y = clientY !== null ? clientY - rect.top - 10 : null;
+      lastPointerCoords = { x, y };
+
+      // Immediate +1 on press
+      incrementCounter(x, y, true);
+
+      // Start continuous rapid increment after 350ms hold
+      holdDelayTimer = setTimeout(() => {
+        holdRepeatTimer = setInterval(() => {
+          const jitterX = lastPointerCoords.x !== null
+            ? lastPointerCoords.x + (Math.random() * 36 - 18)
+            : null;
+          const jitterY = lastPointerCoords.y !== null
+            ? lastPointerCoords.y + (Math.random() * 24 - 12)
+            : null;
+          incrementCounter(jitterX, jitterY, true);
+        }, 85);
+      }, 350);
+    }
+
+    function stopHold() {
+      if (!isHolding) return;
+      isHolding = false;
+      tismBtn.classList.remove("holding");
+      clearTimeout(holdDelayTimer);
+      clearInterval(holdRepeatTimer);
+      holdDelayTimer = null;
+      holdRepeatTimer = null;
+
+      // Sync final count to Firebase once released
+      if (isAuthenticated()) {
+        saveSharedState();
+      }
+    }
+
+    tismBtn.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      startHold(e.clientX, e.clientY);
+    });
+
+    window.addEventListener("pointerup", stopHold);
+    window.addEventListener("pointercancel", stopHold);
+    tismBtn.addEventListener("pointerleave", stopHold);
+
+    // Keyboard accessibility (Space / Enter)
+    tismBtn.addEventListener("keydown", (e) => {
+      if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+        e.preventDefault();
+        startHold(null, null);
+      }
+    });
+    tismBtn.addEventListener("keyup", (e) => {
+      if (e.key === " " || e.key === "Enter") {
+        stopHold();
       }
     });
 
@@ -788,9 +968,9 @@
     });
 
     authBtn.addEventListener("click", () => {
-      if (isLoggedIn) {
-        isLoggedIn = false;
-        sessionStorage.removeItem(SESSION_AUTH_KEY);
+      if (isAuthenticated()) {
+        loggedInUser = null;
+        sessionStorage.removeItem(SESSION_USER_KEY);
         displayCount = validCount;
         displayLastClick = validLastClick;
         renderUI();
@@ -798,6 +978,51 @@
         openModal("login");
       }
     });
+
+    function renderAdminList() {
+      adminListContainer.innerHTML = "";
+      Object.keys(admins).forEach((user) => {
+        const row = document.createElement("div");
+        row.className = "admin-item";
+
+        const left = document.createElement("div");
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "admin-item-name";
+        nameSpan.textContent = user;
+        left.appendChild(nameSpan);
+
+        if (user === PRIMARY_ADMIN) {
+          const badge = document.createElement("span");
+          badge.className = "admin-tag";
+          badge.textContent = "Primary";
+          left.appendChild(badge);
+        } else if (user === loggedInUser) {
+          const badge = document.createElement("span");
+          badge.className = "admin-tag";
+          badge.textContent = "You";
+          left.appendChild(badge);
+        }
+
+        row.appendChild(left);
+
+        if (user !== PRIMARY_ADMIN && user !== loggedInUser) {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn-remove-admin";
+          delBtn.textContent = "Remove";
+          delBtn.addEventListener("click", async () => {
+            delete admins[user];
+            await saveSharedState();
+            renderAdminList();
+            errorMsg.className = "status-msg status-success";
+            errorMsg.textContent = `Removed admin "${user}".`;
+          });
+          row.appendChild(delBtn);
+        }
+
+        adminListContainer.appendChild(row);
+      });
+    }
 
     function openModal(action) {
       pendingAction = action;
@@ -813,17 +1038,20 @@
       amountGroup.style.display = "none";
       newPwGroup.style.display = "none";
       confirmPwGroup.style.display = "none";
+      adminListSection.style.display = "none";
+      usernameLabel.textContent = "Username";
       passwordLabel.textContent = "Password";
+      confirmBtn.textContent = "Confirm";
 
       if (action === "login") {
         modalTitle.textContent = "Editor Login";
-        modalDesc.textContent = "Sign in to make official updates to the counter.";
+        modalDesc.textContent = "Sign in with an admin account to save official updates.";
         usernameGroup.style.display = "block";
         modalBackdrop.classList.add("active");
         setTimeout(() => usernameInput.focus(), 50);
       } else if (action === "deduct") {
         modalTitle.textContent = "Deduct Points";
-        modalDesc.textContent = `Enter points to deduct (max ${validCount.toLocaleString()}) and password.`;
+        modalDesc.textContent = `Enter points to deduct (max ${validCount.toLocaleString()}) and your password.`;
         amountGroup.style.display = "block";
         deductAmountInput.max = validCount;
         modalBackdrop.classList.add("active");
@@ -835,12 +1063,23 @@
         setTimeout(() => passwordInput.focus(), 50);
       } else if (action === "change-password") {
         modalTitle.textContent = "Change Password";
-        modalDesc.textContent = "Verify your current password to set a new one.";
+        modalDesc.textContent = `Update password for "${loggedInUser}".`;
         passwordLabel.textContent = "Current Password";
         newPwGroup.style.display = "block";
         confirmPwGroup.style.display = "block";
         modalBackdrop.classList.add("active");
         setTimeout(() => passwordInput.focus(), 50);
+      } else if (action === "manage-admins") {
+        modalTitle.textContent = "Manage Admin Accounts";
+        modalDesc.textContent = "Add a new admin who can log in and update the counter.";
+        usernameGroup.style.display = "block";
+        usernameLabel.textContent = "New Admin Username";
+        passwordLabel.textContent = "New Admin Password";
+        confirmBtn.textContent = "Add Admin";
+        adminListSection.style.display = "block";
+        renderAdminList();
+        modalBackdrop.classList.add("active");
+        setTimeout(() => usernameInput.focus(), 50);
       }
     }
 
@@ -850,15 +1089,19 @@
     }
 
     deductBtn.addEventListener("click", () => {
-      if (isLoggedIn && validCount > 0) openModal("deduct");
+      if (isAuthenticated() && validCount > 0) openModal("deduct");
     });
 
     resetBtn.addEventListener("click", () => {
-      if (isLoggedIn) openModal("reset");
+      if (isAuthenticated()) openModal("reset");
+    });
+
+    manageAdminsTrigger.addEventListener("click", () => {
+      if (isAuthenticated()) openModal("manage-admins");
     });
 
     changePwTrigger.addEventListener("click", () => {
-      if (isLoggedIn) openModal("change-password");
+      if (isAuthenticated()) openModal("change-password");
     });
 
     cancelBtn.addEventListener("click", closeModal);
@@ -874,15 +1117,15 @@
         const enteredUser = usernameInput.value.trim().toLowerCase();
         const enteredPw = passwordInput.value.trim();
 
-        if (enteredUser !== VALID_USERNAME || enteredPw !== currentPassword) {
+        if (!enteredUser || !admins[enteredUser] || admins[enteredUser] !== enteredPw) {
+          errorMsg.className = "status-msg status-error";
           errorMsg.textContent = "Invalid username or password.";
           passwordInput.select();
           return;
         }
 
-        isLoggedIn = true;
-        sessionStorage.setItem(SESSION_AUTH_KEY, "true");
-        // Snap back to last valid count before enabling official edits
+        loggedInUser = enteredUser;
+        sessionStorage.setItem(SESSION_USER_KEY, loggedInUser);
         displayCount = validCount;
         displayLastClick = validLastClick;
         renderUI();
@@ -890,7 +1133,40 @@
         return;
       }
 
-      if (!isLoggedIn) return;
+      if (!isAuthenticated()) return;
+
+      if (pendingAction === "manage-admins") {
+        const newAdminUser = usernameInput.value.trim().toLowerCase();
+        const newAdminPw = passwordInput.value.trim();
+
+        if (!newAdminUser || !/^[a-z0-9._-]+$/.test(newAdminUser)) {
+          errorMsg.className = "status-msg status-error";
+          errorMsg.textContent = "Use letters, numbers, dots, or underscores for username.";
+          usernameInput.focus();
+          return;
+        }
+        if (admins[newAdminUser]) {
+          errorMsg.className = "status-msg status-error";
+          errorMsg.textContent = `Admin "${newAdminUser}" already exists.`;
+          usernameInput.select();
+          return;
+        }
+        if (!newAdminPw) {
+          errorMsg.className = "status-msg status-error";
+          errorMsg.textContent = "Password cannot be empty.";
+          passwordInput.focus();
+          return;
+        }
+
+        admins[newAdminUser] = newAdminPw;
+        await saveSharedState();
+        usernameInput.value = "";
+        passwordInput.value = "";
+        renderAdminList();
+        errorMsg.className = "status-msg status-success";
+        errorMsg.textContent = `Admin "${newAdminUser}" added!`;
+        return;
+      }
 
       if (pendingAction === "deduct") {
         const amount = parseInt(deductAmountInput.value, 10);
@@ -906,7 +1182,7 @@
         }
       }
 
-      if (passwordInput.value.trim() !== currentPassword) {
+      if (passwordInput.value.trim() !== admins[loggedInUser]) {
         errorMsg.textContent = pendingAction === "change-password"
           ? "Current password is incorrect."
           : "Incorrect password.";
@@ -929,7 +1205,7 @@
           return;
         }
 
-        currentPassword = nextPw;
+        admins[loggedInUser] = nextPw;
         await saveSharedState();
         errorMsg.className = "status-msg status-success";
         errorMsg.textContent = "Password updated!";
