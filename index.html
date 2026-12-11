@@ -13,7 +13,8 @@
       --text: #f0f9ff;
       --muted: #7dd3fc;
       --danger: #f87171;
-      --success: #38bdf8;
+      --success: #4ade80;
+      --warn: #fbbf24;
     }
 
     * {
@@ -48,7 +49,7 @@
       background: var(--panel);
       border: 1px solid #1e3a8a;
       border-radius: 20px;
-      padding: 36px 28px;
+      padding: 26px 28px 30px;
       box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
       display: flex;
       flex-direction: column;
@@ -57,9 +58,59 @@
       width: 100%;
     }
 
+    .top-bar {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 8px;
+    }
+
+    .mode-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.03em;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mode-guest {
+      background: rgba(251, 191, 36, 0.14);
+      color: var(--warn);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+    }
+
+    .mode-auth {
+      background: rgba(74, 222, 128, 0.14);
+      color: var(--success);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+    }
+
+    .btn-login {
+      background: #0b1933;
+      border: 1px solid #2563eb;
+      color: var(--text);
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: border-color 0.2s, background-color 0.2s, color 0.2s;
+    }
+
+    .btn-login:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: #0f254a;
+    }
+
     .header {
       text-align: center;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
 
     .header h1 {
@@ -93,13 +144,21 @@
       min-height: 1.2em;
     }
 
+    .sandbox-hint {
+      font-size: 0.75rem;
+      color: var(--warn);
+      margin-top: 4px;
+      min-height: 1.1em;
+      opacity: 0.9;
+    }
+
     .clicker-zone {
       position: relative;
       display: flex;
       justify-content: center;
       align-items: center;
       width: 100%;
-      height: 240px;
+      height: 230px;
     }
 
     #tism-btn {
@@ -115,8 +174,8 @@
     }
 
     #tism-btn img {
-      width: 190px;
-      height: 190px;
+      width: 185px;
+      height: 185px;
       object-fit: contain;
       pointer-events: none;
     }
@@ -166,7 +225,7 @@
     }
 
     .floating-plus {
-      color: var(--success);
+      color: var(--accent);
     }
 
     .floating-minus {
@@ -185,7 +244,7 @@
     }
 
     .controls {
-      margin-top: 20px;
+      margin-top: 16px;
       width: 100%;
       display: flex;
       gap: 10px;
@@ -196,10 +255,10 @@
       background: #0b1933;
       border: 1px solid #1d4ed8;
       color: var(--text);
-      padding: 10px 16px;
+      padding: 10px 14px;
       border-radius: 10px;
       cursor: pointer;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 600;
       transition: border-color 0.2s, color 0.2s, background-color 0.2s;
       flex: 1;
@@ -320,7 +379,7 @@
     }
 
     .status-success {
-      color: #4ade80;
+      color: var(--success);
     }
 
     .modal-actions {
@@ -356,10 +415,16 @@
   <canvas id="confetti-canvas"></canvas>
 
   <div class="panel">
+    <div class="top-bar">
+      <span class="mode-badge mode-guest" id="mode-badge">Sandbox Mode</span>
+      <button type="button" class="btn-login" id="auth-btn">Login</button>
+    </div>
+
     <div class="header">
       <h1>Tism Counter</h1>
       <div class="score" id="score">...</div>
       <div class="as-of" id="as-of">Syncing...</div>
+      <div class="sandbox-hint" id="sandbox-hint"></div>
     </div>
 
     <div class="clicker-zone" id="clicker-zone">
@@ -372,26 +437,34 @@
       </button>
     </div>
 
-    <div class="controls">
+    <div class="controls" id="auth-controls" style="display: none;">
       <button class="btn-secondary" id="deduct-btn">Deduct Points</button>
-      <button class="btn-secondary" id="reset-btn">Reset</button>
+      <button class="btn-secondary" id="reset-btn">Reset to 0</button>
+    </div>
+
+    <div class="controls" id="guest-controls">
+      <button class="btn-secondary" id="revert-btn" disabled>Reset to Last Valid</button>
     </div>
 
     <div class="footer-links">
       <input type="file" id="image-file-input" accept="image/*" style="display: none;" />
       <button type="button" class="link-btn" id="upload-trigger">Set Button Image</button>
-      <span class="separator">&bull;</span>
-      <button type="button" class="link-btn" id="change-pw-trigger">Change Password</button>
+      <span class="separator" id="pw-sep" style="display: none;">&bull;</span>
+      <button type="button" class="link-btn" id="change-pw-trigger" style="display: none;">Change Password</button>
     </div>
   </div>
 
-  <!-- Password & Deduction Modal -->
+  <!-- Login / Action Modal -->
   <div class="modal-backdrop" id="modal-backdrop">
     <div class="modal">
-      <h2 id="modal-title">Deduct Points</h2>
-      <p id="modal-desc">Enter the points to subtract and the password.</p>
-      <form id="password-form">
-        <div class="field-group" id="amount-group">
+      <h2 id="modal-title">Editor Login</h2>
+      <p id="modal-desc">Log in to save official counter updates.</p>
+      <form id="modal-form">
+        <div class="field-group" id="username-group" style="display: none;">
+          <label for="username-input">Username</label>
+          <input type="text" id="username-input" placeholder="Username..." autocomplete="off" />
+        </div>
+        <div class="field-group" id="amount-group" style="display: none;">
           <label for="deduct-amount">Points to Deduct</label>
           <input type="number" id="deduct-amount" min="1" step="1" placeholder="e.g. 5" />
         </div>
@@ -420,35 +493,54 @@
     const FIREBASE_DB_URL = "https://tism-counter-default-rtdb.asia-southeast1.firebasedatabase.app";
     const STATE_ENDPOINT = `${FIREBASE_DB_URL}/tismState.json`;
 
-    const DEFAULT_PASSWORD = "orange";
+    const VALID_USERNAME = "erka";
+    const DEFAULT_PASSWORD = "verygood";
     const IMAGE_STORAGE_KEY = "tismCounterCustomImage";
+    const SESSION_AUTH_KEY = "tismCounterIsLoggedIn";
 
     let currentPassword = DEFAULT_PASSWORD;
-    let count = 0;
-    let lastClick = null;
+    let isLoggedIn = sessionStorage.getItem(SESSION_AUTH_KEY) === "true";
+
+    // Official synced values from Firebase
+    let validCount = 0;
+    let validLastClick = null;
+
+    // Displayed values (diverges in Sandbox mode when guests click)
+    let displayCount = 0;
+    let displayLastClick = null;
+
     let pendingAction = null;
     let isImageLoaded = false;
 
+    const modeBadge = document.getElementById("mode-badge");
+    const authBtn = document.getElementById("auth-btn");
     const scoreEl = document.getElementById("score");
     const asOfEl = document.getElementById("as-of");
+    const sandboxHintEl = document.getElementById("sandbox-hint");
     const tismBtn = document.getElementById("tism-btn");
     const btnImg = document.getElementById("btn-img");
     const fallbackUi = document.getElementById("fallback-ui");
+    const authControls = document.getElementById("auth-controls");
+    const guestControls = document.getElementById("guest-controls");
     const deductBtn = document.getElementById("deduct-btn");
     const resetBtn = document.getElementById("reset-btn");
+    const revertBtn = document.getElementById("revert-btn");
     const clickerZone = document.getElementById("clicker-zone");
 
     const fileInput = document.getElementById("image-file-input");
     const uploadTrigger = document.getElementById("upload-trigger");
+    const pwSep = document.getElementById("pw-sep");
     const changePwTrigger = document.getElementById("change-pw-trigger");
 
     const modalBackdrop = document.getElementById("modal-backdrop");
     const modalTitle = document.getElementById("modal-title");
     const modalDesc = document.getElementById("modal-desc");
+    const usernameGroup = document.getElementById("username-group");
+    const usernameInput = document.getElementById("username-input");
     const amountGroup = document.getElementById("amount-group");
     const deductAmountInput = document.getElementById("deduct-amount");
     const passwordLabel = document.getElementById("password-label");
-    const passwordForm = document.getElementById("password-form");
+    const modalForm = document.getElementById("modal-form");
     const passwordInput = document.getElementById("password-input");
     const newPwGroup = document.getElementById("new-pw-group");
     const newPasswordInput = document.getElementById("new-password-input");
@@ -580,38 +672,75 @@
       });
     }
 
-    function renderUI() {
-      scoreEl.textContent = count.toLocaleString();
-      asOfEl.textContent = lastClick ? `As of ${lastClick}` : "As of: Never";
-      deductBtn.disabled = count <= 0;
+    function updateAuthUI() {
+      if (isLoggedIn) {
+        modeBadge.textContent = "Verified Editor (erka)";
+        modeBadge.className = "mode-badge mode-auth";
+        authBtn.textContent = "Logout";
+        authControls.style.display = "flex";
+        guestControls.style.display = "none";
+        pwSep.style.display = "inline";
+        changePwTrigger.style.display = "inline";
+      } else {
+        modeBadge.textContent = "Sandbox Mode";
+        modeBadge.className = "mode-badge mode-guest";
+        authBtn.textContent = "Login";
+        authControls.style.display = "none";
+        guestControls.style.display = "flex";
+        pwSep.style.display = "none";
+        changePwTrigger.style.display = "none";
+      }
     }
 
-    // Load shared state from Firebase
+    function renderUI() {
+      updateAuthUI();
+      scoreEl.textContent = displayCount.toLocaleString();
+      asOfEl.textContent = displayLastClick ? `As of ${displayLastClick}` : "As of: Never";
+      deductBtn.disabled = validCount <= 0;
+
+      const hasUnsavedGuestClicks = !isLoggedIn && displayCount !== validCount;
+      revertBtn.disabled = !hasUnsavedGuestClicks;
+      sandboxHintEl.textContent = hasUnsavedGuestClicks
+        ? `Preview only — last valid count is ${validCount.toLocaleString()}`
+        : "";
+    }
+
+    // Load official state from Firebase
     async function loadSharedState() {
       try {
         const res = await fetch(STATE_ENDPOINT);
         const data = await res.json();
         if (data) {
-          count = typeof data.count === "number" ? data.count : 0;
-          lastClick = data.lastClick || null;
+          validCount = typeof data.count === "number" ? data.count : 0;
+          validLastClick = data.lastClick || null;
           currentPassword = data.password || DEFAULT_PASSWORD;
         }
       } catch (err) {
         console.error("Failed to load shared count:", err);
       }
+
+      // Sync display to valid state if logged in or if guest hasn't clicked locally
+      if (isLoggedIn || displayCount === 0 || revertBtn.disabled) {
+        displayCount = validCount;
+        displayLastClick = validLastClick;
+      }
       renderUI();
     }
 
-    // Save shared state to Firebase
+    // Save official state to Firebase (only allowed when logged in)
     async function saveSharedState() {
+      if (!isLoggedIn) return;
+      validCount = displayCount;
+      validLastClick = displayLastClick;
       renderUI();
+
       try {
         await fetch(STATE_ENDPOINT, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            count,
-            lastClick,
+            count: validCount,
+            lastClick: validLastClick,
             password: currentPassword
           })
         });
@@ -631,47 +760,77 @@
     }
 
     tismBtn.addEventListener("click", (e) => {
-      count += 1;
-      lastClick = formatTimestamp(new Date());
+      displayCount += 1;
+      displayLastClick = formatTimestamp(new Date());
 
       const rect = clickerZone.getBoundingClientRect();
       const x = e.clientX - rect.left + (Math.random() * 20 - 10);
       const y = e.clientY - rect.top - 10;
       spawnFloatingText(x, y, "HA");
 
-      if (count > 0 && count % 10 === 0) {
+      if (displayCount > 0 && displayCount % 10 === 0) {
         launchButtonConfettiRain();
         scoreEl.classList.add("milestone-pop");
         setTimeout(() => scoreEl.classList.remove("milestone-pop"), 300);
       }
 
-      saveSharedState();
+      if (isLoggedIn) {
+        saveSharedState();
+      } else {
+        renderUI();
+      }
     });
 
-    function openPasswordModal(action) {
+    revertBtn.addEventListener("click", () => {
+      displayCount = validCount;
+      displayLastClick = validLastClick;
+      renderUI();
+    });
+
+    authBtn.addEventListener("click", () => {
+      if (isLoggedIn) {
+        isLoggedIn = false;
+        sessionStorage.removeItem(SESSION_AUTH_KEY);
+        displayCount = validCount;
+        displayLastClick = validLastClick;
+        renderUI();
+      } else {
+        openModal("login");
+      }
+    });
+
+    function openModal(action) {
       pendingAction = action;
       errorMsg.textContent = "";
       errorMsg.className = "status-msg status-error";
+      usernameInput.value = "";
       passwordInput.value = "";
       deductAmountInput.value = "";
       newPasswordInput.value = "";
       confirmPasswordInput.value = "";
 
+      usernameGroup.style.display = "none";
       amountGroup.style.display = "none";
       newPwGroup.style.display = "none";
       confirmPwGroup.style.display = "none";
       passwordLabel.textContent = "Password";
 
-      if (action === "deduct") {
+      if (action === "login") {
+        modalTitle.textContent = "Editor Login";
+        modalDesc.textContent = "Sign in to make official updates to the counter.";
+        usernameGroup.style.display = "block";
+        modalBackdrop.classList.add("active");
+        setTimeout(() => usernameInput.focus(), 50);
+      } else if (action === "deduct") {
         modalTitle.textContent = "Deduct Points";
-        modalDesc.textContent = `Enter points to deduct (max ${count.toLocaleString()}) and password.`;
+        modalDesc.textContent = `Enter points to deduct (max ${validCount.toLocaleString()}) and password.`;
         amountGroup.style.display = "block";
-        deductAmountInput.max = count;
+        deductAmountInput.max = validCount;
         modalBackdrop.classList.add("active");
         setTimeout(() => deductAmountInput.focus(), 50);
       } else if (action === "reset") {
         modalTitle.textContent = "Reset Counter";
-        modalDesc.textContent = "Enter the password to reset the count to 0.";
+        modalDesc.textContent = "Confirm your password to reset the official count to 0.";
         modalBackdrop.classList.add("active");
         setTimeout(() => passwordInput.focus(), 50);
       } else if (action === "change-password") {
@@ -685,25 +844,53 @@
       }
     }
 
-    function closePasswordModal() {
+    function closeModal() {
       modalBackdrop.classList.remove("active");
       pendingAction = null;
     }
 
     deductBtn.addEventListener("click", () => {
-      if (count > 0) openPasswordModal("deduct");
+      if (isLoggedIn && validCount > 0) openModal("deduct");
     });
 
-    resetBtn.addEventListener("click", () => openPasswordModal("reset"));
-    changePwTrigger.addEventListener("click", () => openPasswordModal("change-password"));
-    cancelBtn.addEventListener("click", closePasswordModal);
+    resetBtn.addEventListener("click", () => {
+      if (isLoggedIn) openModal("reset");
+    });
+
+    changePwTrigger.addEventListener("click", () => {
+      if (isLoggedIn) openModal("change-password");
+    });
+
+    cancelBtn.addEventListener("click", closeModal);
 
     modalBackdrop.addEventListener("click", (e) => {
-      if (e.target === modalBackdrop) closePasswordModal();
+      if (e.target === modalBackdrop) closeModal();
     });
 
-    passwordForm.addEventListener("submit", async (e) => {
+    modalForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+
+      if (pendingAction === "login") {
+        const enteredUser = usernameInput.value.trim().toLowerCase();
+        const enteredPw = passwordInput.value.trim();
+
+        if (enteredUser !== VALID_USERNAME || enteredPw !== currentPassword) {
+          errorMsg.textContent = "Invalid username or password.";
+          passwordInput.select();
+          return;
+        }
+
+        isLoggedIn = true;
+        sessionStorage.setItem(SESSION_AUTH_KEY, "true");
+        // Snap back to last valid count before enabling official edits
+        displayCount = validCount;
+        displayLastClick = validLastClick;
+        renderUI();
+        closeModal();
+        return;
+      }
+
+      if (!isLoggedIn) return;
 
       if (pendingAction === "deduct") {
         const amount = parseInt(deductAmountInput.value, 10);
@@ -712,14 +899,14 @@
           deductAmountInput.focus();
           return;
         }
-        if (amount > count) {
-          errorMsg.textContent = `Cannot deduct more than ${count.toLocaleString()}.`;
+        if (amount > validCount) {
+          errorMsg.textContent = `Cannot deduct more than ${validCount.toLocaleString()}.`;
           deductAmountInput.select();
           return;
         }
       }
 
-      if (passwordInput.value.trim().toLowerCase() !== currentPassword.toLowerCase()) {
+      if (passwordInput.value.trim() !== currentPassword) {
         errorMsg.textContent = pendingAction === "change-password"
           ? "Current password is incorrect."
           : "Incorrect password.";
@@ -736,7 +923,7 @@
           newPasswordInput.focus();
           return;
         }
-        if (nextPw.toLowerCase() !== confirmPw.toLowerCase()) {
+        if (nextPw !== confirmPw) {
           errorMsg.textContent = "New passwords do not match.";
           confirmPasswordInput.select();
           return;
@@ -746,24 +933,24 @@
         await saveSharedState();
         errorMsg.className = "status-msg status-success";
         errorMsg.textContent = "Password updated!";
-        setTimeout(closePasswordModal, 700);
+        setTimeout(closeModal, 700);
         return;
       }
 
       if (pendingAction === "deduct") {
         const amount = parseInt(deductAmountInput.value, 10);
-        count -= amount;
+        displayCount = validCount - amount;
         spawnFloatingText(clickerZone.offsetWidth / 2 - 18, clickerZone.offsetHeight / 2 - 20, `-${amount.toLocaleString()}`, true);
       } else if (pendingAction === "reset") {
-        count = 0;
-        lastClick = null;
+        displayCount = 0;
+        displayLastClick = null;
       }
 
       await saveSharedState();
-      closePasswordModal();
+      closeModal();
     });
 
-    // Initial load + auto-refresh every 5 seconds so other open browsers stay in sync
+    // Initial load + periodic sync
     loadSharedState();
     setInterval(loadSharedState, 5000);
   </script>
