@@ -245,7 +245,6 @@
       font-size: 0.85rem;
     }
 
-    /* Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -359,8 +358,8 @@
   <div class="panel">
     <div class="header">
       <h1>Tism Counter</h1>
-      <div class="score" id="score">0</div>
-      <div class="as-of" id="as-of">As of: Never</div>
+      <div class="score" id="score">...</div>
+      <div class="as-of" id="as-of">Syncing...</div>
     </div>
 
     <div class="clicker-zone" id="clicker-zone">
@@ -418,15 +417,15 @@
   </div>
 
   <script>
-    const DEFAULT_PASSWORD = "orange";
-    const STORAGE_KEY = "tismCounterValue";
-    const LAST_CLICK_KEY = "tismCounterLastClick";
-    const IMAGE_STORAGE_KEY = "tismCounterCustomImage";
-    const PASSWORD_STORAGE_KEY = "tismCounterPassword";
+    const FIREBASE_DB_URL = "https://tism-counter-default-rtdb.asia-southeast1.firebasedatabase.app";
+    const STATE_ENDPOINT = `${FIREBASE_DB_URL}/tismState.json`;
 
-    let currentPassword = localStorage.getItem(PASSWORD_STORAGE_KEY) || DEFAULT_PASSWORD;
-    let count = parseInt(localStorage.getItem(STORAGE_KEY), 10) || 0;
-    let lastClick = localStorage.getItem(LAST_CLICK_KEY) || null;
+    const DEFAULT_PASSWORD = "orange";
+    const IMAGE_STORAGE_KEY = "tismCounterCustomImage";
+
+    let currentPassword = DEFAULT_PASSWORD;
+    let count = 0;
+    let lastClick = null;
     let pendingAction = null;
     let isImageLoaded = false;
 
@@ -473,12 +472,11 @@
 
     function launchButtonConfettiRain() {
       const particleCount = 45;
-
       for (let i = 0; i < particleCount; i++) {
         confettiParticles.push({
           x: Math.random() * canvas.width,
-          y: -40 - Math.random() * (canvas.height * 0.65), // Staggered heights above screen
-          vy: 2.5 + Math.random() * 3.5, // Steady downward fall speed
+          y: -40 - Math.random() * (canvas.height * 0.65),
+          vy: 2.5 + Math.random() * 3.5,
           swayPhase: Math.random() * Math.PI * 2,
           swaySpeed: 0.03 + Math.random() * 0.04,
           swayAmplitude: 0.8 + Math.random() * 1.4,
@@ -488,15 +486,11 @@
           alpha: 0.9
         });
       }
-
-      if (!animationId) {
-        animateConfetti();
-      }
+      if (!animationId) animateConfetti();
     }
 
     function animateConfetti() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-
       for (let i = confettiParticles.length - 1; i >= 0; i--) {
         const p = confettiParticles[i];
         p.swayPhase += p.swaySpeed;
@@ -504,11 +498,7 @@
         p.y += p.vy;
         p.rotation += p.vRot;
 
-        // Fade out gently right before exiting the bottom
-        if (p.y > canvas.height - 80) {
-          p.alpha -= 0.025;
-        }
-
+        if (p.y > canvas.height - 80) p.alpha -= 0.025;
         if (p.alpha <= 0 || p.y > canvas.height + 60) {
           confettiParticles.splice(i, 1);
           continue;
@@ -525,7 +515,6 @@
           const drawH = aspect >= 1 ? p.size / aspect : p.size;
           ctx.drawImage(btnImg, -drawW / 2, -drawH / 2, drawW, drawH);
         } else {
-          // Fallback badge if no image is loaded
           ctx.fillStyle = "#38bdf8";
           ctx.beginPath();
           ctx.arc(0, 0, p.size * 0.4, 0, Math.PI * 2);
@@ -536,7 +525,6 @@
           ctx.textBaseline = "middle";
           ctx.fillText("HA", 0, 0);
         }
-
         ctx.restore();
       }
 
@@ -547,11 +535,9 @@
       }
     }
 
-    // Load saved custom image if available, otherwise try miiotism.png
+    // Button Image Handling
     const savedImage = localStorage.getItem(IMAGE_STORAGE_KEY);
-    if (savedImage) {
-      btnImg.src = savedImage;
-    }
+    if (savedImage) btnImg.src = savedImage;
 
     btnImg.addEventListener("error", () => {
       isImageLoaded = false;
@@ -565,14 +551,11 @@
       fallbackUi.style.display = "none";
     });
 
-    uploadTrigger.addEventListener("click", () => {
-      fileInput.click();
-    });
+    uploadTrigger.addEventListener("click", () => fileInput.click());
 
     fileInput.addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
-
       const reader = new FileReader();
       reader.onload = (event) => {
         const dataUrl = event.target.result;
@@ -580,7 +563,7 @@
         try {
           localStorage.setItem(IMAGE_STORAGE_KEY, dataUrl);
         } catch (err) {
-          console.warn("Image too large for localStorage, will work for this session.");
+          console.warn("Image too large for localStorage.");
         }
       };
       reader.readAsDataURL(file);
@@ -597,15 +580,43 @@
       });
     }
 
-    function updateUI() {
+    function renderUI() {
       scoreEl.textContent = count.toLocaleString();
       asOfEl.textContent = lastClick ? `As of ${lastClick}` : "As of: Never";
       deductBtn.disabled = count <= 0;
-      localStorage.setItem(STORAGE_KEY, count);
-      if (lastClick) {
-        localStorage.setItem(LAST_CLICK_KEY, lastClick);
-      } else {
-        localStorage.removeItem(LAST_CLICK_KEY);
+    }
+
+    // Load shared state from Firebase
+    async function loadSharedState() {
+      try {
+        const res = await fetch(STATE_ENDPOINT);
+        const data = await res.json();
+        if (data) {
+          count = typeof data.count === "number" ? data.count : 0;
+          lastClick = data.lastClick || null;
+          currentPassword = data.password || DEFAULT_PASSWORD;
+        }
+      } catch (err) {
+        console.error("Failed to load shared count:", err);
+      }
+      renderUI();
+    }
+
+    // Save shared state to Firebase
+    async function saveSharedState() {
+      renderUI();
+      try {
+        await fetch(STATE_ENDPOINT, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            count,
+            lastClick,
+            password: currentPassword
+          })
+        });
+      } catch (err) {
+        console.error("Failed to save shared count:", err);
       }
     }
 
@@ -628,14 +639,13 @@
       const y = e.clientY - rect.top - 10;
       spawnFloatingText(x, y, "HA");
 
-      // Trigger falling confetti rain every 10 points
       if (count > 0 && count % 10 === 0) {
         launchButtonConfettiRain();
         scoreEl.classList.add("milestone-pop");
         setTimeout(() => scoreEl.classList.remove("milestone-pop"), 300);
       }
 
-      updateUI();
+      saveSharedState();
     });
 
     function openPasswordModal(action) {
@@ -684,21 +694,15 @@
       if (count > 0) openPasswordModal("deduct");
     });
 
-    resetBtn.addEventListener("click", () => {
-      openPasswordModal("reset");
-    });
-
-    changePwTrigger.addEventListener("click", () => {
-      openPasswordModal("change-password");
-    });
-
+    resetBtn.addEventListener("click", () => openPasswordModal("reset"));
+    changePwTrigger.addEventListener("click", () => openPasswordModal("change-password"));
     cancelBtn.addEventListener("click", closePasswordModal);
 
     modalBackdrop.addEventListener("click", (e) => {
       if (e.target === modalBackdrop) closePasswordModal();
     });
 
-    passwordForm.addEventListener("submit", (e) => {
+    passwordForm.addEventListener("submit", async (e) => {
       e.preventDefault();
 
       if (pendingAction === "deduct") {
@@ -739,7 +743,7 @@
         }
 
         currentPassword = nextPw;
-        localStorage.setItem(PASSWORD_STORAGE_KEY, currentPassword);
+        await saveSharedState();
         errorMsg.className = "status-msg status-success";
         errorMsg.textContent = "Password updated!";
         setTimeout(closePasswordModal, 700);
@@ -755,11 +759,13 @@
         lastClick = null;
       }
 
-      updateUI();
+      await saveSharedState();
       closePasswordModal();
     });
 
-    updateUI();
+    // Initial load + auto-refresh every 5 seconds so other open browsers stay in sync
+    loadSharedState();
+    setInterval(loadSharedState, 5000);
   </script>
 </body>
 </html>
