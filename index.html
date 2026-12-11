@@ -496,7 +496,7 @@
         <img id="btn-img" src="miiotism.png" alt="Click or hold to add Tism" />
         <div id="fallback-ui" class="fallback-circle" style="display: none;">
           HA
-          <span>Click "Set Button Image" below to load your photo</span>
+          <span id="fallback-hint">Log in as admin to set button image</span>
         </div>
       </button>
     </div>
@@ -510,13 +510,13 @@
       <button class="btn-secondary" id="revert-btn" disabled>Reset to Last Valid</button>
     </div>
 
-    <div class="footer-links">
+    <div class="footer-links" id="editor-footer" style="display: none;">
       <input type="file" id="image-file-input" accept="image/*" style="display: none;" />
       <button type="button" class="link-btn" id="upload-trigger">Set Button Image</button>
-      <span class="separator" id="editor-sep-1" style="display: none;">&bull;</span>
-      <button type="button" class="link-btn" id="manage-admins-trigger" style="display: none;">Manage Admins</button>
-      <span class="separator" id="editor-sep-2" style="display: none;">&bull;</span>
-      <button type="button" class="link-btn" id="change-pw-trigger" style="display: none;">Change Password</button>
+      <span class="separator">&bull;</span>
+      <button type="button" class="link-btn" id="manage-admins-trigger">Manage Admins</button>
+      <span class="separator">&bull;</span>
+      <button type="button" class="link-btn" id="change-pw-trigger">Change Password</button>
     </div>
   </div>
 
@@ -569,12 +569,13 @@
     const DEFAULT_ADMINS = {
       erka: "verygood"
     };
+    const DEFAULT_IMG_SRC = "miiotism.png";
 
-    const IMAGE_STORAGE_KEY = "tismCounterCustomImage";
     const SESSION_USER_KEY = "tismCounterLoggedInUser";
 
     let admins = { ...DEFAULT_ADMINS };
     let loggedInUser = sessionStorage.getItem(SESSION_USER_KEY) || null;
+    let sharedButtonImage = null;
 
     // Official synced values from Firebase
     let validCount = 0;
@@ -601,6 +602,7 @@
     const tismBtn = document.getElementById("tism-btn");
     const btnImg = document.getElementById("btn-img");
     const fallbackUi = document.getElementById("fallback-ui");
+    const fallbackHint = document.getElementById("fallback-hint");
     const authControls = document.getElementById("auth-controls");
     const guestControls = document.getElementById("guest-controls");
     const deductBtn = document.getElementById("deduct-btn");
@@ -608,11 +610,10 @@
     const revertBtn = document.getElementById("revert-btn");
     const clickerZone = document.getElementById("clicker-zone");
 
+    const editorFooter = document.getElementById("editor-footer");
     const fileInput = document.getElementById("image-file-input");
     const uploadTrigger = document.getElementById("upload-trigger");
-    const editorSep1 = document.getElementById("editor-sep-1");
     const manageAdminsTrigger = document.getElementById("manage-admins-trigger");
-    const editorSep2 = document.getElementById("editor-sep-2");
     const changePwTrigger = document.getElementById("change-pw-trigger");
 
     const modalBackdrop = document.getElementById("modal-backdrop");
@@ -718,10 +719,7 @@
       }
     }
 
-    // Button Image Handling
-    const savedImage = localStorage.getItem(IMAGE_STORAGE_KEY);
-    if (savedImage) btnImg.src = savedImage;
-
+    // Button Image Handling (Admin-only upload, synced globally via Firebase)
     btnImg.addEventListener("error", () => {
       isImageLoaded = false;
       btnImg.style.display = "none";
@@ -734,22 +732,50 @@
       fallbackUi.style.display = "none";
     });
 
-    uploadTrigger.addEventListener("click", () => fileInput.click());
+    uploadTrigger.addEventListener("click", () => {
+      if (!isAuthenticated()) return;
+      fileInput.click();
+    });
 
-    fileInput.addEventListener("change", (e) => {
+    function resizeImageToDataUrl(file, maxDim = 260) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = (event) => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const targetW = Math.round(img.width * scale);
+            const targetH = Math.round(img.height * scale);
+            const offscreen = document.createElement("canvas");
+            offscreen.width = targetW;
+            offscreen.height = targetH;
+            const offCtx = offscreen.getContext("2d");
+            offCtx.drawImage(img, 0, 0, targetW, targetH);
+            // Preserve transparency with PNG
+            resolve(offscreen.toDataURL("image/png"));
+          };
+          img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    fileInput.addEventListener("change", async (e) => {
+      if (!isAuthenticated()) return;
       const file = e.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target.result;
-        btnImg.src = dataUrl;
-        try {
-          localStorage.setItem(IMAGE_STORAGE_KEY, dataUrl);
-        } catch (err) {
-          console.warn("Image too large for localStorage.");
-        }
-      };
-      reader.readAsDataURL(file);
+
+      try {
+        const optimizedDataUrl = await resizeImageToDataUrl(file, 260);
+        sharedButtonImage = optimizedDataUrl;
+        btnImg.src = sharedButtonImage;
+        await saveSharedState();
+      } catch (err) {
+        console.error("Failed to process button image:", err);
+      }
+      fileInput.value = "";
     });
 
     function formatTimestamp(date) {
@@ -770,20 +796,16 @@
         authBtn.textContent = "Logout";
         authControls.style.display = "flex";
         guestControls.style.display = "none";
-        editorSep1.style.display = "inline";
-        manageAdminsTrigger.style.display = "inline";
-        editorSep2.style.display = "inline";
-        changePwTrigger.style.display = "inline";
+        editorFooter.style.display = "flex";
+        fallbackHint.textContent = 'Click "Set Button Image" below to upload a photo';
       } else {
         modeBadge.textContent = "Sandbox Mode";
         modeBadge.className = "mode-badge mode-guest";
         authBtn.textContent = "Login";
         authControls.style.display = "none";
         guestControls.style.display = "flex";
-        editorSep1.style.display = "none";
-        manageAdminsTrigger.style.display = "none";
-        editorSep2.style.display = "none";
-        changePwTrigger.style.display = "none";
+        editorFooter.style.display = "none";
+        fallbackHint.textContent = "Admin image not set yet";
       }
     }
 
@@ -800,9 +822,9 @@
         : "";
     }
 
-    // Load official state & admin accounts from Firebase
+    // Load official state, admin accounts & shared button image from Firebase
     async function loadSharedState() {
-      if (isHolding) return; // Pause background overwrite while holding button
+      if (isHolding) return;
       try {
         const res = await fetch(STATE_ENDPOINT);
         const data = await res.json();
@@ -815,12 +837,18 @@
           } else {
             admins = { ...DEFAULT_ADMINS };
           }
+
+          if (data.buttonImage && data.buttonImage !== sharedButtonImage) {
+            sharedButtonImage = data.buttonImage;
+            btnImg.src = sharedButtonImage;
+          } else if (!data.buttonImage && !sharedButtonImage) {
+            btnImg.src = DEFAULT_IMG_SRC;
+          }
         }
       } catch (err) {
         console.error("Failed to load shared count:", err);
       }
 
-      // If current user was removed from admins, log out gracefully
       if (loggedInUser && !admins[loggedInUser]) {
         loggedInUser = null;
         sessionStorage.removeItem(SESSION_USER_KEY);
@@ -833,7 +861,7 @@
       renderUI();
     }
 
-    // Save official state & admin accounts to Firebase
+    // Save official state, admin accounts & shared button image to Firebase
     async function saveSharedState() {
       if (!isAuthenticated()) return;
       validCount = displayCount;
@@ -847,7 +875,8 @@
           body: JSON.stringify({
             count: validCount,
             lastClick: validLastClick,
-            admins
+            admins,
+            buttonImage: sharedButtonImage
           })
         });
       } catch (err) {
@@ -906,10 +935,8 @@
       const y = clientY !== null ? clientY - rect.top - 10 : null;
       lastPointerCoords = { x, y };
 
-      // Immediate +1 on press
       incrementCounter(x, y, true);
 
-      // Start continuous rapid increment after 350ms hold
       holdDelayTimer = setTimeout(() => {
         holdRepeatTimer = setInterval(() => {
           const jitterX = lastPointerCoords.x !== null
@@ -932,7 +959,6 @@
       holdDelayTimer = null;
       holdRepeatTimer = null;
 
-      // Sync final count to Firebase once released
       if (isAuthenticated()) {
         saveSharedState();
       }
@@ -948,7 +974,6 @@
     window.addEventListener("pointercancel", stopHold);
     tismBtn.addEventListener("pointerleave", stopHold);
 
-    // Keyboard accessibility (Space / Enter)
     tismBtn.addEventListener("keydown", (e) => {
       if ((e.key === " " || e.key === "Enter") && !e.repeat) {
         e.preventDefault();
