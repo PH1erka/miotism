@@ -144,6 +144,15 @@
       min-height: 1.2em;
     }
 
+    .added-by {
+      font-size: 0.76rem;
+      color: var(--success);
+      margin-top: 3px;
+      min-height: 1.1em;
+      font-weight: 600;
+      opacity: 0.92;
+    }
+
     .sandbox-hint {
       font-size: 0.75rem;
       color: var(--warn);
@@ -158,7 +167,7 @@
       justify-content: center;
       align-items: center;
       width: 100%;
-      height: 230px;
+      height: 225px;
     }
 
     #tism-btn {
@@ -247,7 +256,7 @@
     }
 
     .controls {
-      margin-top: 16px;
+      margin-top: 14px;
       width: 100%;
       display: flex;
       gap: 10px;
@@ -285,14 +294,14 @@
       flex-wrap: wrap;
       justify-content: center;
       align-items: center;
-      gap: 10px;
+      gap: 8px 10px;
     }
 
     .link-btn {
       background: transparent;
       border: none;
       color: var(--muted);
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       text-decoration: underline;
       cursor: pointer;
       opacity: 0.85;
@@ -330,9 +339,9 @@
       border-radius: 16px;
       padding: 24px;
       width: 100%;
-      max-width: 360px;
+      max-width: 375px;
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
-      max-height: 90vh;
+      max-height: 88vh;
       overflow-y: auto;
     }
 
@@ -417,7 +426,7 @@
       background: #0369a1;
     }
 
-    /* Admin Accounts List */
+    /* Admin Accounts & Activity Log Lists */
     .admin-list {
       margin-top: 16px;
       padding-top: 14px;
@@ -473,6 +482,62 @@
     .btn-remove-admin:hover {
       background: rgba(248, 113, 113, 0.15);
     }
+
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 300px;
+      overflow-y: auto;
+      margin-bottom: 14px;
+    }
+
+    .log-item {
+      background: #081226;
+      border: 1px solid #1e3a8a;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+    }
+
+    .log-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      gap: 8px;
+    }
+
+    .log-user {
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .log-delta-plus {
+      font-weight: 800;
+      color: var(--success);
+    }
+
+    .log-delta-minus {
+      font-weight: 800;
+      color: var(--danger);
+    }
+
+    .log-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--muted);
+      opacity: 0.85;
+    }
+
+    .log-empty {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      padding: 18px 0;
+      opacity: 0.8;
+    }
   </style>
 </head>
 <body>
@@ -488,6 +553,7 @@
       <h1>Tism Counter</h1>
       <div class="score" id="score">...</div>
       <div class="as-of" id="as-of">Syncing...</div>
+      <div class="added-by" id="added-by"></div>
       <div class="sandbox-hint" id="sandbox-hint"></div>
     </div>
 
@@ -514,17 +580,28 @@
       <input type="file" id="image-file-input" accept="image/*" style="display: none;" />
       <button type="button" class="link-btn" id="upload-trigger">Set Button Image</button>
       <span class="separator">&bull;</span>
+      <button type="button" class="link-btn" id="activity-log-trigger">Activity Log</button>
+      <span class="separator">&bull;</span>
       <button type="button" class="link-btn" id="manage-admins-trigger">Manage Admins</button>
       <span class="separator">&bull;</span>
       <button type="button" class="link-btn" id="change-pw-trigger">Change Password</button>
     </div>
   </div>
 
-  <!-- Login / Action / Admin Modal -->
+  <!-- Login / Action / Admin / Activity Modal -->
   <div class="modal-backdrop" id="modal-backdrop">
     <div class="modal">
       <h2 id="modal-title">Editor Login</h2>
       <p id="modal-desc">Log in to save official counter updates.</p>
+
+      <!-- Activity Log View -->
+      <div id="activity-log-section" style="display: none;">
+        <div class="log-list" id="activity-log-list"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-confirm" id="close-log-btn">Close</button>
+        </div>
+      </div>
+
       <form id="modal-form">
         <div class="field-group" id="username-group" style="display: none;">
           <label for="username-input" id="username-label">Username</label>
@@ -570,6 +647,7 @@
       erka: "verygood"
     };
     const DEFAULT_IMG_SRC = "miiotism.png";
+    const MAX_LOG_ENTRIES = 50;
 
     const SESSION_USER_KEY = "tismCounterLoggedInUser";
 
@@ -580,6 +658,8 @@
     // Official synced values from Firebase
     let validCount = 0;
     let validLastClick = null;
+    let validLastAddedBy = null;
+    let activityLog = [];
 
     // Displayed values (diverges in Sandbox mode when guests click)
     let displayCount = 0;
@@ -592,12 +672,14 @@
     let holdDelayTimer = null;
     let holdRepeatTimer = null;
     let isHolding = false;
+    let holdAddedCount = 0;
     let lastPointerCoords = { x: null, y: null };
 
     const modeBadge = document.getElementById("mode-badge");
     const authBtn = document.getElementById("auth-btn");
     const scoreEl = document.getElementById("score");
     const asOfEl = document.getElementById("as-of");
+    const addedByEl = document.getElementById("added-by");
     const sandboxHintEl = document.getElementById("sandbox-hint");
     const tismBtn = document.getElementById("tism-btn");
     const btnImg = document.getElementById("btn-img");
@@ -613,12 +695,16 @@
     const editorFooter = document.getElementById("editor-footer");
     const fileInput = document.getElementById("image-file-input");
     const uploadTrigger = document.getElementById("upload-trigger");
+    const activityLogTrigger = document.getElementById("activity-log-trigger");
     const manageAdminsTrigger = document.getElementById("manage-admins-trigger");
     const changePwTrigger = document.getElementById("change-pw-trigger");
 
     const modalBackdrop = document.getElementById("modal-backdrop");
     const modalTitle = document.getElementById("modal-title");
     const modalDesc = document.getElementById("modal-desc");
+    const activityLogSection = document.getElementById("activity-log-section");
+    const activityLogList = document.getElementById("activity-log-list");
+    const closeLogBtn = document.getElementById("close-log-btn");
     const usernameGroup = document.getElementById("username-group");
     const usernameLabel = document.getElementById("username-label");
     const usernameInput = document.getElementById("username-input");
@@ -719,7 +805,7 @@
       }
     }
 
-    // Button Image Handling (Admin-only upload, synced globally via Firebase)
+    // Button Image Handling
     btnImg.addEventListener("error", () => {
       isImageLoaded = false;
       btnImg.style.display = "none";
@@ -753,7 +839,6 @@
             offscreen.height = targetH;
             const offCtx = offscreen.getContext("2d");
             offCtx.drawImage(img, 0, 0, targetW, targetH);
-            // Preserve transparency with PNG
             resolve(offscreen.toDataURL("image/png"));
           };
           img.src = event.target.result;
@@ -789,6 +874,20 @@
       });
     }
 
+    function recordActivity(actionLabel, deltaText, resultingScore, timestamp) {
+      if (!isAuthenticated()) return;
+      activityLog.unshift({
+        user: loggedInUser,
+        action: actionLabel,
+        delta: deltaText,
+        score: resultingScore,
+        time: timestamp || formatTimestamp(new Date())
+      });
+      if (activityLog.length > MAX_LOG_ENTRIES) {
+        activityLog = activityLog.slice(0, MAX_LOG_ENTRIES);
+      }
+    }
+
     function updateAuthUI() {
       if (isAuthenticated()) {
         modeBadge.textContent = `Verified Editor (${loggedInUser})`;
@@ -813,6 +912,13 @@
       updateAuthUI();
       scoreEl.textContent = displayCount.toLocaleString();
       asOfEl.textContent = displayLastClick ? `As of ${displayLastClick}` : "As of: Never";
+
+      if (isAuthenticated()) {
+        addedByEl.textContent = validLastAddedBy ? `Last updated by ${validLastAddedBy}` : "";
+      } else {
+        addedByEl.textContent = "";
+      }
+
       deductBtn.disabled = validCount <= 0;
 
       const hasUnsavedGuestClicks = !isAuthenticated() && displayCount !== validCount;
@@ -822,7 +928,7 @@
         : "";
     }
 
-    // Load official state, admin accounts & shared button image from Firebase
+    // Load official state, admin accounts, attribution & shared image from Firebase
     async function loadSharedState() {
       if (isHolding) return;
       try {
@@ -831,6 +937,8 @@
         if (data) {
           validCount = typeof data.count === "number" ? data.count : 0;
           validLastClick = data.lastClick || null;
+          validLastAddedBy = data.lastAddedBy || null;
+          activityLog = Array.isArray(data.activityLog) ? data.activityLog : [];
 
           if (data.admins && typeof data.admins === "object") {
             admins = { ...DEFAULT_ADMINS, ...data.admins };
@@ -861,7 +969,7 @@
       renderUI();
     }
 
-    // Save official state, admin accounts & shared button image to Firebase
+    // Save official state to Firebase
     async function saveSharedState() {
       if (!isAuthenticated()) return;
       validCount = displayCount;
@@ -875,6 +983,8 @@
           body: JSON.stringify({
             count: validCount,
             lastClick: validLastClick,
+            lastAddedBy: validLastAddedBy,
+            activityLog,
             admins,
             buttonImage: sharedButtonImage
           })
@@ -913,13 +1023,17 @@
         setTimeout(() => scoreEl.classList.remove("milestone-pop"), 300);
       }
 
-      if (isAuthenticated() && !deferNetworkSave) {
-        saveSharedState();
-      } else {
-        if (isAuthenticated()) {
+      if (isAuthenticated()) {
+        validLastAddedBy = loggedInUser;
+        if (!deferNetworkSave) {
+          recordActivity("Added Tism", "+1", displayCount, displayLastClick);
+          saveSharedState();
+        } else {
           validCount = displayCount;
           validLastClick = displayLastClick;
+          renderUI();
         }
+      } else {
         renderUI();
       }
     }
@@ -928,6 +1042,7 @@
     function startHold(clientX, clientY) {
       if (isHolding) return;
       isHolding = true;
+      holdAddedCount = 0;
       tismBtn.classList.add("holding");
 
       const rect = clickerZone.getBoundingClientRect();
@@ -935,6 +1050,7 @@
       const y = clientY !== null ? clientY - rect.top - 10 : null;
       lastPointerCoords = { x, y };
 
+      holdAddedCount += 1;
       incrementCounter(x, y, true);
 
       holdDelayTimer = setTimeout(() => {
@@ -945,6 +1061,7 @@
           const jitterY = lastPointerCoords.y !== null
             ? lastPointerCoords.y + (Math.random() * 24 - 12)
             : null;
+          holdAddedCount += 1;
           incrementCounter(jitterX, jitterY, true);
         }, 85);
       }, 350);
@@ -959,9 +1076,16 @@
       holdDelayTimer = null;
       holdRepeatTimer = null;
 
-      if (isAuthenticated()) {
+      if (isAuthenticated() && holdAddedCount > 0) {
+        recordActivity(
+          holdAddedCount > 1 ? "Held to Add Tisms" : "Added Tism",
+          `+${holdAddedCount.toLocaleString()}`,
+          displayCount,
+          displayLastClick
+        );
         saveSharedState();
       }
+      holdAddedCount = 0;
     }
 
     tismBtn.addEventListener("pointerdown", (e) => {
@@ -1003,6 +1127,53 @@
         openModal("login");
       }
     });
+
+    function renderActivityLog() {
+      activityLogList.innerHTML = "";
+      if (!activityLog.length) {
+        const empty = document.createElement("div");
+        empty.className = "log-empty";
+        empty.textContent = "No admin activity recorded yet.";
+        activityLogList.appendChild(empty);
+        return;
+      }
+
+      activityLog.forEach((entry) => {
+        const card = document.createElement("div");
+        card.className = "log-item";
+
+        const top = document.createElement("div");
+        top.className = "log-top";
+
+        const userSpan = document.createElement("span");
+        userSpan.className = "log-user";
+        userSpan.textContent = `${entry.user} • ${entry.action}`;
+
+        const deltaSpan = document.createElement("span");
+        const isMinus = String(entry.delta).startsWith("-") || entry.delta === "Reset";
+        deltaSpan.className = isMinus ? "log-delta-minus" : "log-delta-plus";
+        deltaSpan.textContent = entry.delta;
+
+        top.appendChild(userSpan);
+        top.appendChild(deltaSpan);
+
+        const meta = document.createElement("div");
+        meta.className = "log-meta";
+
+        const timeSpan = document.createElement("span");
+        timeSpan.textContent = entry.time || "";
+
+        const scoreSpan = document.createElement("span");
+        scoreSpan.textContent = `Total: ${Number(entry.score ?? 0).toLocaleString()}`;
+
+        meta.appendChild(timeSpan);
+        meta.appendChild(scoreSpan);
+
+        card.appendChild(top);
+        card.appendChild(meta);
+        activityLogList.appendChild(card);
+      });
+    }
 
     function renderAdminList() {
       adminListContainer.innerHTML = "";
@@ -1059,6 +1230,8 @@
       newPasswordInput.value = "";
       confirmPasswordInput.value = "";
 
+      modalForm.style.display = "block";
+      activityLogSection.style.display = "none";
       usernameGroup.style.display = "none";
       amountGroup.style.display = "none";
       newPwGroup.style.display = "none";
@@ -1074,6 +1247,13 @@
         usernameGroup.style.display = "block";
         modalBackdrop.classList.add("active");
         setTimeout(() => usernameInput.focus(), 50);
+      } else if (action === "activity-log") {
+        modalTitle.textContent = "Admin Activity Log";
+        modalDesc.textContent = "Recent official counter updates by logged-in admins.";
+        modalForm.style.display = "none";
+        activityLogSection.style.display = "block";
+        renderActivityLog();
+        modalBackdrop.classList.add("active");
       } else if (action === "deduct") {
         modalTitle.textContent = "Deduct Points";
         modalDesc.textContent = `Enter points to deduct (max ${validCount.toLocaleString()}) and your password.`;
@@ -1121,6 +1301,10 @@
       if (isAuthenticated()) openModal("reset");
     });
 
+    activityLogTrigger.addEventListener("click", () => {
+      if (isAuthenticated()) openModal("activity-log");
+    });
+
     manageAdminsTrigger.addEventListener("click", () => {
       if (isAuthenticated()) openModal("manage-admins");
     });
@@ -1130,6 +1314,7 @@
     });
 
     cancelBtn.addEventListener("click", closeModal);
+    closeLogBtn.addEventListener("click", closeModal);
 
     modalBackdrop.addEventListener("click", (e) => {
       if (e.target === modalBackdrop) closeModal();
@@ -1240,11 +1425,18 @@
 
       if (pendingAction === "deduct") {
         const amount = parseInt(deductAmountInput.value, 10);
+        const now = formatTimestamp(new Date());
         displayCount = validCount - amount;
+        displayLastClick = now;
+        validLastAddedBy = loggedInUser;
+        recordActivity("Deducted Points", `-${amount.toLocaleString()}`, displayCount, now);
         spawnFloatingText(clickerZone.offsetWidth / 2 - 18, clickerZone.offsetHeight / 2 - 20, `-${amount.toLocaleString()}`, true);
       } else if (pendingAction === "reset") {
+        const now = formatTimestamp(new Date());
         displayCount = 0;
         displayLastClick = null;
+        validLastAddedBy = loggedInUser;
+        recordActivity("Reset Counter", "Reset", 0, now);
       }
 
       await saveSharedState();
